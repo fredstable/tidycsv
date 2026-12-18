@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tidy CSV - clean a CSV in your browser, nothing uploaded</title>
+<meta name="description" content="Dedupe rows, trim whitespace, drop blanks, normalise case, split and merge columns. Runs entirely in your browser. No upload, no signup, works offline.">
+<style>
+:root{--paper:#f4efe6;--ink:#1d1b17;--mute:#6b655a;--line:#d8d0c0;--card:#fbf8f2;--acc:#1f5f4a;--acc2:#c8512b;--hi:#e9f1ea;--lo:#f7e4dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 Georgia,"Iowan Old Style",serif}
+.mono,code,table,select,input,button,textarea{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+header{border-bottom:2px solid var(--ink);padding:28px 5vw 18px;display:flex;flex-wrap:wrap;gap:12px 40px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:clamp(34px,6vw,60px);letter-spacing:-.03em;line-height:1}
+h1 span{color:var(--acc2);font-style:italic}
+.tag{max-width:46ch;margin:0;color:var(--mute)}
+.badge{font:12px ui-monospace,Menlo,monospace;background:var(--ink);color:var(--paper);padding:4px 9px;border-radius:2px;display:inline-block;margin-top:8px}
+main{padding:24px 5vw 60px;display:grid;gap:24px;grid-template-columns:minmax(280px,360px) 1fr;align-items:start}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1.5px solid var(--ink);border-radius:3px;padding:16px;box-shadow:4px 4px 0 var(--ink)}
+.panel h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.12em;font-family:ui-monospace,Menlo,monospace}
+.step{border-top:1px dashed var(--line);padding:12px 0}
+.step:first-of-type{border-top:0}
+.step label.h{display:flex;gap:8px;align-items:center;font-weight:bold;cursor:pointer}
+.step .body{margin:8px 0 0 24px;display:grid;gap:8px;font-size:14px}
+.step .body[hidden]{display:none}
+select,input[type=text]{width:100%;padding:6px 8px;border:1px solid var(--ink);background:#fff;font-size:13px;border-radius:2px}
+.cols{display:flex;flex-wrap:wrap;gap:4px}
+.cols label{font:12px ui-monospace,Menlo,monospace;border:1px solid var(--line);padding:2px 7px;border-radius:99px;cursor:pointer;background:#fff;user-select:none}
+.cols label:has(input:checked){background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.cols input{display:none}
+.small{font-size:12px;color:var(--mute)}
+button,.btn{background:var(--acc);color:#fff;border:1.5px solid var(--ink);padding:9px 14px;font-size:13px;cursor:pointer;border-radius:2px;box-shadow:2px 2px 0 var(--ink)}
+button.alt{background:var(--card);color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:active{transform:translate(2px,2px);box-shadow:none}
+#drop{border:2px dashed var(--ink);padding:26px 16px;text-align:center;background:var(--card);border-radius:3px;cursor:pointer}
+#drop.over{background:var(--hi)}
+#drop b{font-size:20px}
+textarea{width:100%;height:70px;font-size:12px;border:1px solid var(--line);padding:6px;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.stat{border:1px solid var(--ink);padding:6px 10px;font:13px ui-monospace,Menlo,monospace;background:#fff}
+.stat b{font-size:18px;display:block}
+.grids{display:grid;gap:16px}
+.tw{overflow:auto;max-height:300px;border:1px solid var(--ink);background:#fff}
+table{border-collapse:collapse;font-size:12px;width:max-content;min-width:100%}
+th,td{border:1px solid var(--line);padding:3px 7px;text-align:left;white-space:pre;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+th{background:var(--ink);color:var(--paper);position:sticky;top:0}
+td.new{background:var(--hi)}td.chg{background:#fff3c4}
+tr.gone td{background:var(--lo);text-decoration:line-through;color:var(--mute)}
+.lbl{font:12px ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.1em;margin:0 0 4px;color:var(--mute)}
+.pro{margin-top:20px;border-style:dashed;box-shadow:none;background:#fff}
+.pro h3{margin:0 0 4px}
+.pro a{color:var(--acc2);font-weight:bold}
+#err{color:#a00;font-size:13px;min-height:1em}
+footer{padding:0 5vw 40px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tidy<span>CSV</span></h1>
+    <span class="badge">runs in this tab / nothing uploaded / works offline</span>
+  </div>
+  <p class="tag">Dedupe rows, trim the mess, split and merge columns. Open the file, tick what you want, check the preview, download. Your data never leaves your computer: there is no server, no signup and no tracking script on this page.</p>
+</header>
+
+<main>
+  <section>
+    <div class="panel">
+      <h2>1. Your CSV</h2>
+      <div id="drop"><b>Drop a .csv here</b><div class="small">or click to choose a file (comma, semicolon or tab separated)</div></div>
+      <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
+      <textarea id="paste" placeholder="...or paste CSV text here" spellcheck="false"></textarea>
+      <div class="row" style="margin-top:6px"><button class="alt" id="loadPaste">Use pasted text</button><button class="alt" id="sample">Try a sample</button></div>
+      <div id="err"></div>
+      <div class="small" id="meta"></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px">
+      <h2>2. What to do</h2>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_trim" checked> Trim whitespace</label>
+        <div class="body small">Strips leading/trailing spaces (and non-breaking spaces) from every cell, and collapses runs of spaces inside cells if you tick below.
+          <label><input type="checkbox" id="o_collapse"> Collapse inner double spaces</label></div>
+      </div>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_blank" checked> Remove blank rows</label>
+        <div class="body small">Rows where every cell is empty (after trimming).</div>
+      </div>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_case"> Normalise case</label>
+        <div class="body" hidden>
+          <select id="case_mode"><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Title Case</option></select>
+          <div class="small">Apply to columns:</div><div class="cols" id="case_cols"></div>
+        </div>
+      </div>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_split"> Split a column</label>
+        <div class="body" hidden>
+          <select id="split_col"></select>
+          <input type="text" id="split_sep" value=" " placeholder="separator (default: space)">
+          <select id="split_max"><option value="2">into 2 parts (split at first separator)</option><option value="3">into up to 3 parts</option><option value="0">into as many as needed</option></select>
+          <label class="small"><input type="checkbox" id="split_keep"> Keep the original column</label>
+          <div class="small">New columns are named "Column 1", "Column 2"... and can be used in the steps below.</div>
+        </div>
+      </div>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_merge"> Merge columns</label>
+        <div class="body" hidden>
+          <div class="cols" id="merge_cols"></div>
+          <input type="text" id="merge_sep" value=" " placeholder="joiner">
+          <input type="text" id="merge_name" value="Merged" placeholder="new column name">
+          <label class="small"><input type="checkbox" id="merge_keep"> Keep the original columns</label>
+        </div>
+      </div>
+      <div class="step">
+        <label class="h"><input type="checkbox" id="o_dedupe" checked> Remove duplicate rows</label>
+        <div class="body">
+          <div class="small">Rows count as duplicates when these columns match (none ticked = whole row):</div>
+          <div class="cols" id="key_cols"></div>
+          <label class="small"><input type="checkbox" id="d_ci" checked> Ignore upper/lower case</label>
+          <label class="small"><input type="checkbox" id="d_keep" checked> Keep the first occurrence (untick to keep the last)</label>
+        </div>
+      </div>
+      <p class="small">Order applied: trim, blank rows, split, merge, case, dedupe.</p>
+    </div>
+
+    <div class="panel pro">
+      <h3>Pro (not built yet)</h3>
+      <p class="small" style="margin:0 0 8px">This page is free and will stay free. If you clean the same kind of export every week, I'm considering a <b>Pro</b> version with <b>saved, re-runnable cleaning recipes</b> (set it up once, drop the next file in, get the same result). Nothing to buy today.</p>
+      <p style="margin:0"><b>$19 one-time</b> - <a href="[WAITLIST_FORM_URL]" target="_blank" rel="noopener">join the waitlist</a> <span class="small">(a short form; tells me whether it's worth building)</span></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="panel">
+      <h2>3. Preview and download</h2>
+      <div class="stats" id="stats"><span class="small">Load a file to see the result.</span></div>
+      <div class="grids">
+        <div><p class="lbl">After (first 100 rows; green = new, yellow = changed)</p><div class="tw" id="after"></div></div>
+        <div><p class="lbl">Before (first 100 rows; struck-through = rows that will be removed)</p><div class="tw" id="before"></div></div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button id="dl" disabled>Download cleaned CSV</button>
+        <label class="small"><input type="checkbox" id="o_bom"> Add BOM (helps Excel show accents)</label>
+        <label class="small">Delimiter <select id="o_delim" style="width:auto"><option value=",">comma</option><option value=";">semicolon</option><option value="&#9;">tab</option></select></label>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Everything runs locally in JavaScript. Save this page (File, Save As) and it works with no internet. No cookies, no analytics.</footer>
+
+<script id="core">
+// ---- core logic (also unit-tested in node: see test/core.test.js) ----
+function stripBom(s){return s.charCodeAt(0)===0xFEFF?s.slice(1):s}
+function detectDelimiter(text){
+  // count candidates outside quotes on the first few lines
+  var best=",",bestN=-1,cands=[",",";","\t","|"];
+  for(var c=0;c<cands.length;c++){
+    var d=cands[c],inQ=false,n=0,lines=0;
+    for(var i=0;i<text.length&&lines<5;i++){
+      var ch=text[i];
+      if(ch==='"')inQ=!inQ;
+      else if(!inQ&&ch===d)n++;
+      else if(!inQ&&ch==="\n")lines++;
+    }
+    if(n>bestN){bestN=n;best=d}
+  }
+  return best;
+}
+function parseCSV(text,delim){
+  text=stripBom(text);
+  delim=delim||detectDelimiter(text);
+  var rows=[],row=[],f="",inQ=false,i=0,n=text.length,any=false;
+  while(i<n){
+    var ch=text[i];
+    if(inQ){
+      if(ch==='"'){
+        if(text[i+1]==='"'){f+='"';i+=2;continue}
+        inQ=false;i++;continue;
+      }
+      f+=ch;i++;continue;
+    }
+    if(ch==='"'&&f===""){inQ=true;any=true;i++;continue}
+    if(ch===delim){row.push(f);f="";any=true;i++;continue}
+    if(ch==="\r"||ch==="\n"){
+      if(ch==="\r"&&text[i+1]==="\n")i++;
+      row.push(f);rows.push(row);row=[];f="";any=false;i++;continue;
+    }
+    f+=ch;any=true;i++;
+  }
+  if(any||f!==""||row.length){row.push(f);rows.push(row)}
+  return {rows:rows,delim:delim};
+}
+function toCSV(rows,delim,bom){
+  delim=delim||",";
+  var out=rows.map(function(r){return r.map(function(c){
+    c=c==null?"":String(c);
+    return (c.indexOf(delim)>=0||c.indexOf('"')>=0||c.indexOf("\n")>=0||c.indexOf("\r")>=0||/^\s|\s$/.test(c))?'"'+c.replace(/"/g,'""')+'"':c;
+  }).join(delim)}).join("\r\n")+"\r\n";
+  return (bom?"\uFEFF":"")+out;
+}
+function titleCase(s){return s.toLowerCase().replace(/(^|[\s\-'(])([a-z\u00e0-\u024f])/g,function(m,a,b){return a+b.toUpperCase()})}
+function applyCase(s,mode){return mode==="upper"?s.toUpperCase():mode==="title"?titleCase(s):s.toLowerCase()}
+// opts: trim, collapse, blank, caseMode, caseCols[names], split{col,sep,max,keep}, merge{cols[names],sep,name,keep}, dedupe{keys[names],ci,keepFirst}
+function clean(table,opts){
+  var head=table[0]?table[0].slice():[];
+  var w=head.length;
+  var rows=table.slice(1).map(function(r){r=r.slice();while(r.length<w)r.push("");return r});
+  var stats={in:rows.length,blank:0,dupes:0,out:0};
+  if(opts.trim){
+    head=head.map(function(h){return h.replace(/^[\s\u00a0]+|[\s\u00a0]+$/g,"")});
+    rows=rows.map(function(r){return r.map(function(c){
+      c=c.replace(/^[\s\u00a0]+|[\s\u00a0]+$/g,"");
+      return opts.collapse?c.replace(/[ \t\u00a0]{2,}/g," "):c})});
+  }
+  if(opts.blank){
+    var b=rows.length;
+    rows=rows.filter(function(r){return r.some(function(c){return c.trim()!==""})});
+    stats.blank=b-rows.length;
+  }
+  if(opts.split&&head.indexOf(opts.split.col)>=0){
+    var si=head.indexOf(opts.split.col),sep=opts.split.sep===""||opts.split.sep==null?" ":opts.split.sep,max=opts.split.max|0;
+    var parts=rows.map(function(r){
+      var v=r[si],p;
+      if(max===0)p=v.split(sep);
+      else{p=[];var rest=v;while(p.length<max-1){var k=rest.indexOf(sep);if(k<0)break;p.push(rest.slice(0,k));rest=rest.slice(k+sep.length)}p.push(rest)}
+      return p;
+    });
+    var np=parts.reduce(function(m,p){return Math.max(m,p.length)},1);
+    var names=[];for(var k=0;k<np;k++)names.push(opts.split.col+" "+(k+1));
+    rows=rows.map(function(r,ri){
+      var add=parts[ri].slice();while(add.length<np)add.push("");
+      var o=r.slice(0,si);if(opts.split.keep)o.push(r[si]);
+      return o.concat(add,r.slice(si+1));
+    });
+    var h2=head.slice(0,si);if(opts.split.keep)h2.push(head[si]);
+    head=h2.concat(names,head.slice(si+1));
+  }
+  if(opts.merge&&opts.merge.cols&&opts.merge.cols.length>1){
+    var idx=opts.merge.cols.map(function(c){return head.indexOf(c)}).filter(function(i){return i>=0});
+    if(idx.length>1){
+      var at=Math.min.apply(null,idx);
+      rows=rows.map(function(r){
+        var joined=idx.map(function(i){return r[i]}).filter(function(x){return x!==""}).join(opts.merge.sep==null?" ":opts.merge.sep);
+        var o=[];
+        r.forEach(function(c,i){
+          if(i===at)o.push(joined);
+          if(idx.indexOf(i)>=0&&!opts.merge.keep)return;
+          if(i===at&&opts.merge.keep)o.push(c);
+          else if(i!==at)o.push(c);
+        });
+        return o;
+      });
+      var h=[];
+      head.forEach(function(c,i){
+        if(i===at)h.push(opts.merge.name||"Merged");
+        if(idx.indexOf(i)>=0&&!opts.merge.keep)return;
+        h.push(c);
+      });
+      head=h;
+    }
+  }
+  if(opts.caseMode){
+    var ci=(opts.caseCols&&opts.caseCols.length?opts.caseCols:head).map(function(c){return head.indexOf(c)}).filter(function(i){return i>=0});
+    rows=rows.map(function(r){return r.map(function(c,i){return ci.indexOf(i)>=0?applyCase(c,opts.caseMode):c})});
+  }
+  var removed=rows.map(function(){return false});
+  if(opts.dedupe){
+    var ki=(opts.dedupe.keys&&opts.dedupe.keys.length?opts.dedupe.keys:head).map(function(c){return head.indexOf(c)}).filter(function(i){return i>=0});
+    var seen={},order=opts.dedupe.keepFirst===false?rows.map(function(_,i){return rows.length-1-i}):rows.map(function(_,i){return i});
+    order.forEach(function(ri){
+      var key=JSON.stringify(ki.map(function(i){var v=rows[ri][i];return opts.dedupe.ci?v.trim().toLowerCase():v}));
+      if(seen[key])removed[ri]=true;else seen[key]=1;
+    });
+    stats.dupes=removed.filter(Boolean).length;
+  }
+  var out=rows.filter(function(_,i){return !removed[i]});
+  stats.out=out.length;
+  return {head:head,rows:out,stats:stats};
+}
+if(typeof module!=="undefined")module.exports={parseCSV:parseCSV,toCSV:toCSV,clean:clean,detectDelimiter:detectDelimiter,stripBom:stripBom};
+</script>
+
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var table=null,delim=",",result=null,fname="data.csv";
+var SAMPLE='Name,Email,City\n"  Ada Lovelace ",ADA@example.com,London\n"Grace Hopper",grace@example.com,"New York, NY"\n,,\nada lovelace,ada@example.com,London\n"Alan  Turing",alan@example.com,Wilmslow\n';
+
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+function showErr(m){$("err").textContent=m||""}
+
+function load(text,name){
+  showErr("");
+  try{
+    var p=parseCSV(text);
+    if(!p.rows.length||!p.rows[0].length){showErr("That looks empty.");return}
+    table=p.rows;delim=p.delim;fname=name||"data.csv";
+    $("o_delim").value=delim==="|"?",":delim;
+    $("meta").textContent=fname+": "+(table.length-1)+" data rows, "+table[0].length+" columns, delimiter "+(delim==="\t"?"tab":"'"+delim+"'")+".";
+    rebuildCols(true);run();
+  }catch(e){showErr("Could not read that file: "+e.message)}
+}
+function readFile(f){
+  var r=new FileReader();
+  r.onload=function(){
+    var buf=new Uint8Array(r.result),txt;
+    try{txt=new TextDecoder("utf-8",{fatal:true}).decode(buf)}
+    catch(e){txt=new TextDecoder("windows-1252").decode(buf);showErr("Not valid UTF-8, read as Windows-1252 instead.")}
+    load(txt,f.name);
+  };
+  r.readAsArrayBuffer(f);
+}
+
+function checks(id,names,sel){
+  var box=$(id);box.innerHTML="";
+  names.forEach(function(n){
+    var l=document.createElement("label"),i=document.createElement("input");
+    i.type="checkbox";i.value=n;i.checked=sel.indexOf(n)>=0;i.addEventListener("change",run);
+    l.appendChild(i);l.appendChild(document.createTextNode(n||"(unnamed)"));box.appendChild(l);
+  });
+}
+function picked(id){return Array.prototype.map.call($(id).querySelectorAll("input:checked"),function(i){return i.value})}
+
+// columns available for split/merge = original headers; for case/dedupe = headers after split/merge
+function rebuildCols(fresh){
+  var h=table[0].map(function(x){return x.trim()});
+  var prevMerge=fresh?[]:picked("merge_cols");
+  var sc=$("split_col"),prevS=sc.value;
+  sc.innerHTML=h.map(function(n){return '<option>'+esc(n)+'</option>'}).join("");
+  if(h.indexOf(prevS)>=0)sc.value=prevS;
+  checks("merge_cols",h,prevMerge);
+  rebuildResultCols();
+}
+function rebuildResultCols(){
+  var res=compute(true);
+  var names=res.head;
+  checks("case_cols",names,picked("case_cols").filter(function(n){return names.indexOf(n)>=0}));
+  checks("key_cols",names,picked("key_cols").filter(function(n){return names.indexOf(n)>=0}));
+}
+function opts(skipDD){
+  var o={trim:$("o_trim").checked,collapse:$("o_collapse").checked,blank:$("o_blank").checked};
+  if($("o_split").checked)o.split={col:$("split_col").value,sep:$("split_sep").value,max:+$("split_max").value,keep:$("split_keep").checked};
+  if($("o_merge").checked)o.merge={cols:picked("merge_cols"),sep:$("merge_sep").value,name:$("merge_name").value,keep:$("merge_keep").checked};
+  if(!skipDD){
+    if($("o_case").checked){o.caseMode=$("case_mode").value;o.caseCols=picked("case_cols")}
+    if($("o_dedupe").checked)o.dedupe={keys:picked("key_cols"),ci:$("d_ci").checked,keepFirst:$("d_keep").checked};
+  }
+  return o;
+}
+function compute(skipDD){return clean(table,opts(skipDD))}
+
+function render(el,head,rows,cls){
+  var max=100,h="<table><thead><tr>"+head.map(function(c){return "<th>"+esc(c)+"</th>"}).join("")+"</tr></thead><tbody>";
+  rows.slice(0,max).forEach(function(r){
+    h+="<tr"+(r.gone?' class="gone"':"")+">"+r.cells.map(function(c,i){return "<td"+(r.mark&&r.mark[i]?' class="'+r.mark[i]+'"':"")+">"+esc(c)+"</td>"}).join("")+"</tr>";
+  });
+  if(rows.length>max)h+='<tr><td colspan="'+head.length+'">... '+(rows.length-max)+' more rows</td></tr>';
+  el.innerHTML=h+"</tbody></table>";
+}
+
+var timer;
+function run(){
+  if(!table)return;
+  clearTimeout(timer);
+  timer=setTimeout(function(){
+    try{
+      result=compute();
+      var o=opts();
+      var origHead=table[0].map(function(x){return x.trim()});
+      var st=result.stats;
+      $("stats").innerHTML=[["rows in",st.in],["blank removed",st.blank],["duplicates removed",st.dupes],["rows out",st.out],["columns",result.head.length]].map(function(s){return '<span class="stat"><b>'+s[1]+'</b>'+s[0]+'</span>'}).join("");
+      var after=result.rows.map(function(r){
+        var mark=result.head.map(function(c,i){return origHead.indexOf(c)<0?"new":""});
+        return {cells:r,mark:mark};
+      });
+      render($("after"),result.head,after);
+      // before: flag rows that are removed by blank/dedupe, using a pass without dropping
+      var flag=flagRemoved();
+      var before=table.slice(1).map(function(r,i){return {cells:r,gone:flag[i]}});
+      render($("before"),table[0],before);
+      $("dl").disabled=false;
+    }catch(e){showErr("Something went wrong: "+e.message)}
+  },80);
+}
+// Mark original rows that disappear: compare by running clean on each row index via a sentinel column.
+function flagRemoved(){
+  var t=[table[0].concat(["__i"])];
+  table.slice(1).forEach(function(r,i){var rr=r.slice();while(rr.length<table[0].length)rr.push("");rr.push(String(i));t.push(rr)});
+  var o=opts();
+  // keep sentinel from being used as a key or changed: it is appended last and never ticked
+  if(o.dedupe&&(!o.dedupe.keys||!o.dedupe.keys.length))o.dedupe.keys=compute(true).head;
+  if(o.merge)o.merge.cols=o.merge.cols.filter(function(c){return c!=="__i"});
+  var r=clean(t,o);
+  var keep={};var si=r.head.indexOf("__i");
+  r.rows.forEach(function(x){keep[x[si]]=1});
+  return table.slice(1).map(function(_,i){return !keep[String(i)]});
+}
+
+$("drop").addEventListener("click",function(){$("file").click()});
+$("file").addEventListener("change",function(e){if(e.target.files[0])readFile(e.target.files[0])});
+["dragover","dragenter"].forEach(function(ev){$("drop").addEventListener(ev,function(e){e.preventDefault();$("drop").classList.add("over")})});
+["dragleave","drop"].forEach(function(ev){$("drop").addEventListener(ev,function(e){e.preventDefault();$("drop").classList.remove("over")})});
+$("drop").addEventListener("drop",function(e){var f=e.dataTransfer.files[0];if(f)readFile(f)});
+$("loadPaste").addEventListener("click",function(){load($("paste").value,"pasted.csv")});
+$("sample").addEventListener("click",function(){$("paste").value=SAMPLE;load(SAMPLE,"sample.csv")});
+
+["o_trim","o_collapse","o_blank","o_case","o_split","o_merge","o_dedupe","case_mode","split_col","split_sep","split_max","split_keep","merge_sep","merge_name","merge_keep","d_ci","d_keep"].forEach(function(id){
+  $(id).addEventListener("input",function(){
+    var el=$(id);
+    if(el.type==="checkbox"){var b=el.closest(".step");var body=b&&b.querySelector(".body");if(el.classList.contains("x")||id.charAt(0)==="o"&&id!=="o_trim"&&id!=="o_collapse"&&id!=="o_blank"&&id!=="o_dedupe"){if(body)body.hidden=!el.checked}}
+    if(table){if(/^(o_split|o_merge|split_|merge_)/.test(id))rebuildResultCols();run()}
+  });
+});
+// merge column ticks also change available result columns
+$("merge_cols").addEventListener("change",function(){rebuildResultCols();run()});
+
+$("dl").addEventListener("click",function(){
+  if(!result)return;
+  var d=$("o_delim").value;
+  var blob=new Blob([toCSV([result.head].concat(result.rows),d,$("o_bom").checked)],{type:"text/csv;charset=utf-8"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download=fname.replace(/\.[^.]+$/,"")+"-clean.csv";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+});
+})();
+</script>
+</body>
+</html>
